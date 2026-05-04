@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+<meta charset="UTF-8">
+<title>Worship Silver</title>
+
+<style>
+body {
+    margin: 0;
+    background: #0d1b2a;
+    color: white;
+    font-family: Arial;
+    text-align: center;
+}
+
+h1 {
+    margin-top: 10px;
+}
+
+.controls {
+    display: flex;
+    justify-content: center;
+    gap: 10px;
+    margin: 10px;
+}
+
+select {
+    padding: 10px;
+    border-radius: 8px;
+    border: none;
+    background: #1b263b;
+    color: white;
+}
+
+/* GRID ocupando tela */
+.container {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 5px;
+    padding: 10px;
+}
+
+/* BOTÕES GRANDES */
+button {
+    height: 80px;
+    border: none;
+    border-radius: 10px;
+    background: #1b263b;
+    color: white;
+    font-size: 18px;
+    cursor: pointer;
+    transition: 0.2s;
+}
+
+button:hover {
+    background: #415a77;
+}
+
+/* ATIVO */
+.active {
+    background: linear-gradient(45deg, red, yellow, green);
+    color: black;
+    font-weight: bold;
+}
+
+/* bateria */
+.drum {
+    background: #344e41;
+}
+</style>
+</head>
+
+<body>
+
+<h1>🎹 Worship Pad PRO</h1>
+<p style="opacity:0.7;">Criado por Silva Costa | Contacto: 943143747</p>
+
+<div class="controls">
+    <select id="soundType">
+        <option value="pad">Warm Pad</option>
+        <option value="strings">Soft Strings</option>
+    </select>
+
+    <select id="octave">
+        <option value="-1">Oct -1</option>
+        <option value="0" selected>Oct 0</option>
+        <option value="1">Oct +1</option>
+    </select>
+</div>
+
+<div class="container" id="notes"></div>
+
+<h2>Bateria</h2>
+<div class="container">
+    <button class="drum" onclick="kick()">Kick</button>
+    <button class="drum" onclick="hihat()">HiHat</button>
+    <button class="drum" onclick="crash()">Crash</button>
+</div>
+
+<script>
+
+const notes = {
+ "do":261.63,"do#":277.18,"re":293.66,"re#":311.13,
+ "mi":329.63,"fa":349.23,"fa#":369.99,"sol":392.00,
+ "sol#":415.30,"la":440.00,"la#":466.16,"si":493.88
+};
+
+let ctx = new (window.AudioContext || window.webkitAudioContext)();
+let current = null;
+let currentBtn = null;
+
+const container = document.getElementById("notes");
+
+// criar botões
+Object.keys(notes).forEach(n => {
+    let b = document.createElement("button");
+    b.innerText = n;
+    b.onclick = () => toggle(n, b);
+    container.appendChild(b);
+});
+
+function getFreq(n) {
+    let oct = parseInt(document.getElementById("octave").value);
+    return notes[n] * Math.pow(2, oct);
+}
+
+function toggle(n, btn) {
+
+    if (current && currentBtn === btn) {
+        stop();
+        return;
+    }
+
+    stop();
+
+    let freq = getFreq(n);
+    let type = document.getElementById("soundType").value;
+
+    current = (type === "pad") ? pad(freq) : strings(freq);
+
+    currentBtn = btn;
+    btn.classList.add("active");
+}
+
+function stop() {
+    if (current) {
+        current.gain.gain.linearRampToValueAtTime(0, ctx.currentTime + 0.5);
+        setTimeout(() => current.osc.forEach(o=>o.stop()), 500);
+    }
+    if (currentBtn) currentBtn.classList.remove("active");
+    current = null;
+}
+
+// PAD MELHORADO
+function pad(freq) {
+    let gain = ctx.createGain();
+    let filter = ctx.createBiquadFilter();
+
+    filter.type = "lowpass";
+    filter.frequency.value = 900;
+
+    gain.gain.setValueAtTime(0, ctx.currentTime);
+    gain.gain.linearRampToValueAtTime(0.25, ctx.currentTime + 1.5);
+
+    let osc = [];
+
+    for(let i=0;i<4;i++){
+        let o = ctx.createOscillator();
+        o.type = "sawtooth";
+        o.frequency.value = freq + (i * 1.2);
+        o.connect(filter);
+        o.start();
+        osc.push(o);
+    }
+
+    filter.connect(gain);
+    gain.connect(ctx.destination);
+
+    return {osc, gain};
+}
+
+// STRINGS
+function strings(freq){
+    let gain = ctx.createGain();
+    let filter = ctx.createBiquadFilter();
+
+    filter.type = "lowpass";
+    filter.frequency.value = 1200;
+
+    gain.gain.setValueAtTime(0, ctx.currentTime);
+    gain.gain.linearRampToValueAtTime(0.2, ctx.currentTime + 1);
+
+    let o = ctx.createOscillator();
+    o.type = "triangle";
+    o.frequency.value = freq;
+
+    o.connect(filter);
+    filter.connect(gain);
+    gain.connect(ctx.destination);
+
+    o.start();
+
+    return {osc:[o], gain};
+}
+
+// 🥁 KICK PROFISSIONAL
+function kick(){
+    let o = ctx.createOscillator();
+    let g = ctx.createGain();
+
+    o.frequency.setValueAtTime(150, ctx.currentTime);
+    o.frequency.exponentialRampToValueAtTime(40, ctx.currentTime + 0.15);
+
+    g.gain.setValueAtTime(1, ctx.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.3);
+
+    o.connect(g);
+    g.connect(ctx.destination);
+
+    o.start();
+    o.stop(ctx.currentTime + 0.3);
+}
+
+// 🥁 HIHAT (ruído realista)
+function hihat(){
+    let buffer = ctx.createBuffer(1, 44100, 44100);
+    let data = buffer.getChannelData(0);
+
+    for(let i=0;i<data.length;i++){
+        data[i] = Math.random()*2-1;
+    }
+
+    let noise = ctx.createBufferSource();
+    noise.buffer = buffer;
+
+    let g = ctx.createGain();
+    g.gain.setValueAtTime(0.3, ctx.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 0.05);
+
+    noise.connect(g);
+    g.connect(ctx.destination);
+
+    noise.start();
+}
+
+// 🥁 CRASH (prato aberto)
+function crash(){
+    let buffer = ctx.createBuffer(1, 44100, 44100);
+    let data = buffer.getChannelData(0);
+
+    for(let i=0;i<data.length;i++){
+        data[i] = Math.random()*2-1;
+    }
+
+    let noise = ctx.createBufferSource();
+    noise.buffer = buffer;
+
+    let g = ctx.createGain();
+    g.gain.setValueAtTime(0.5, ctx.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 1);
+
+    noise.connect(g);
+    g.connect(ctx.destination);
+
+    noise.start();
+}
+
+</script>
+
+</body>
+</html>
